@@ -1,0 +1,4 @@
+# Configuração do cérebro usada pelo ailiv.sh (passada com --config).
+# drive_allowed: o cliente freefall-linux pode pedir o modo drive (mouse e
+# teclado reais). O próprio cliente ainda exige que o usuário digite SIM.
+drive_allowed = true

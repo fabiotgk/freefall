@@ -41,7 +41,7 @@ fi
 if ! escutando; then
   mkdir -p .scratch/runs
   nohup .venv/bin/freefall serve --host 127.0.0.1 --port "$PORTA" \
-    --provider chatgpt: --decider local --stt-language pt-BR \
+    --config ailiv/cerebro.toml --provider chatgpt: --decider local --stt-language pt-BR \
     --runs-dir .scratch/runs >"$LOG" 2>&1 &
   for _ in $(seq 50); do escutando && break; sleep 0.2; done
   escutando || { echo "o cérebro não subiu; veja $LOG"; exit 1; }
