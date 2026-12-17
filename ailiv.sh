@@ -8,7 +8,7 @@
 #   ./ailiv.sh --simular "abra o navegador ..."                             # só mostra o plano, não clica
 #   ./ailiv.sh --parar                                                      # desliga o cérebro
 #
-# Texto: plano do ChatGPT via Codex (login em ~/.config/ailiv/codex-freefall, ou `codex login`).
+# Texto: gpt-6-luna pela chave de API (~/.config/ailiv/openai.key); FREEFALL_PROVEDOR=chatgpt: usa o plano.
 # Voz: GPT Realtime (~/.config/ailiv/openai.key) ou Gemini Live (~/.config/ailiv/gemini.key), fora do Git.
 # As capturas de tela (e, no modo voz, o microfone) vão para o modelo enquanto roda.
 # Autônomo: não pede SIM nem confirmação. Esc duas vezes para tudo; mexer no mouse/teclado pausa.
@@ -23,10 +23,11 @@ CHAVE_GEMINI="$HOME/.config/ailiv/gemini.key"
 CHAVE_OPENAI="$HOME/.config/ailiv/openai.key"
 MODO=drive
 SEGUNDOS=180
-# Planejador: plano do ChatGPT via Codex. O login fica em ~/.config/ailiv/codex-freefall
-# (conta trazida do DevNX Control, separada do ~/.codex). Pela chave de API:
-# FREEFALL_PROVEDOR=openai:gpt-6.1-terra ./ailiv.sh ...
-PROVEDOR="${FREEFALL_PROVEDOR:-chatgpt:}"
+# Planejador: gpt-6-luna pela chave de API (~/.config/ailiv/openai.key): 0,5-0,9 s por
+# passo, contra ~2,8 s do plano do ChatGPT via Codex (medido em 17/12/2026, qualquer modelo).
+# Pelo plano do ChatGPT (login em ~/.config/ailiv/codex-freefall, conta do DevNX Control):
+# FREEFALL_PROVEDOR=chatgpt: ./ailiv.sh ...
+PROVEDOR="${FREEFALL_PROVEDOR:-openai:gpt-6-luna}"
 CODEX_FREEFALL="$HOME/.config/ailiv/codex-freefall"
 VOZ=()
 
