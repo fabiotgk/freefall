@@ -53,6 +53,28 @@ Tools:
 
 If a tool fails, fix it or tell the user in a few words. If the user corrects you, follow the correction. Spelled letters ("J E V") mean that exact word."""
 
+
+
+def live_prompt(platform: str | None) -> str:
+    """Ailiv fork: the Live prompt for the client's OS. LIVE_PROMPT names the
+    brain's own OS (a Mac unless Windows); a Linux client gets Linux, ctrl
+    shortcuts and `open "App"` (clients/core/src/launch.rs opens it)."""
+    if platform != "linux":
+        return LIVE_PROMPT
+    mac_os = "on the user's Windows PC" if sys.platform == "win32" else "on the user's Mac"
+    mod = "ctrl" if sys.platform == "win32" else "cmd"
+    p = LIVE_PROMPT.replace(mac_os, "on the user's Linux PC (Ubuntu, GNOME)", 1)
+    p = p.replace(f"press {mod}+a", "press ctrl+a", 1)
+    p = p.replace(
+        "  To fill a field:",
+        '    open "Google Chrome"    open "https://www.google.com/search?q=weather"    open "Files"\n'
+        "  To open an app, a folder or a web page use open, never the Super key. Shortcuts use ctrl (ctrl+l, ctrl+t).\n"
+        "  To fill a field:",
+        1,
+    )
+    return p + "\n\nThe user speaks Brazilian Portuguese: answer and say things in Brazilian Portuguese."
+
+
 ACT_LINE_LIMIT = 12
 
 TOOLS = [
@@ -295,7 +317,7 @@ class LiveAgent:
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
-        await self.backend.connect(LIVE_PROMPT, TOOLS)
+        await self.backend.connect(live_prompt(getattr(self.s, "platform", None)), TOOLS)
         self.metrics.started_t = self.s.clock.now()
         self.loops = [
             asyncio.create_task(self._events()),

@@ -37,6 +37,7 @@ pub mod pixels;
 pub mod portal;
 pub mod proc;
 pub mod target;
+pub mod voice;
 pub mod windows;
 
 #[cfg(target_os = "linux")]
@@ -110,6 +111,28 @@ pub fn with_cause(why: String, cause: Option<String>) -> String {
     }
 }
 
+/// Ailiv fork: Live mode with the real Linux backends, the microphone and
+/// (with --falar) the speaker.
+pub fn run_voice(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
+    let real = real_backends(a.mode, a.private.as_deref())?;
+    let monitor = require_monitor(a.mode, real.monitor).map_err(|why| with_cause(why, real.monitor_error))?;
+    let hooks = RunHooks {
+        target: real.target.unwrap_or(FAKE_TARGET),
+        user_events: user_monitor(monitor),
+    };
+    let mut mic = voice::Mic::start()?;
+    let mut speaker = voice::Speaker::default();
+    runner::run_live(
+        CLIENT_NAME,
+        a,
+        real.backends,
+        hooks,
+        move || mic.drain(),
+        move |pcm| speaker.play(pcm),
+        output,
+    )
+}
+
 /// Run against the brain with the real Linux backends.
 pub fn run_real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
     let real = real_backends(a.mode, a.private.as_deref())?;
@@ -152,6 +175,9 @@ pub fn main() -> i32 {
     let result = if a.fake {
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
         runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print)
+    } else if a.voice {
+        eprintln!("{} O microfone também vai para o modelo de voz enquanto o modo voz estiver ligado.", disclosure(&a));
+        run_voice(&a, print)
     } else {
         eprintln!("{}", disclosure(&a));
         run_real(&a, print)

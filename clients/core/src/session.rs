@@ -115,6 +115,11 @@ pub struct Client<T: Transport> {
     pub results: Vec<CommandResult>,
     /// Local Windows diagnostics, kept separate from the session log and wire results.
     refusals: Vec<InputRefusal>,
+    /// Ailiv fork, Live mode: `live.*` events as (type, data), drained by the runner.
+    pub live_events: Vec<(String, Value)>,
+    /// Ailiv fork, Live mode: agent voice (PCM16 24 kHz mono), drained by the runner.
+    pub voice_out: Vec<Vec<u8>>,
+    audio_seq: u32,
 }
 
 impl<T: Transport> Client<T> {
@@ -144,7 +149,31 @@ impl<T: Transport> Client<T> {
             labels: Vec::new(),
             results: Vec::new(),
             refusals: Vec::new(),
+            live_events: Vec::new(),
+            voice_out: Vec::new(),
+            audio_seq: 0,
         }
+    }
+
+    /// Ailiv fork: start the brain's Live mode (realtime voice model).
+    pub fn live_start(&mut self, speak: bool) -> Result<(), String> {
+        self.send(ev::LIVE_START, &json!({ "speak": speak }))
+    }
+
+    /// Ailiv fork: end Live mode.
+    pub fn live_stop(&mut self) -> Result<(), String> {
+        self.send(ev::LIVE_STOP, &json!({}))
+    }
+
+    /// Ailiv fork: microphone audio, PCM16 24 kHz mono little endian.
+    pub fn send_audio(&mut self, pcm: &[u8]) -> Result<(), String> {
+        if pcm.is_empty() || self.stopped {
+            return Ok(());
+        }
+        self.audio_seq = self.audio_seq.wrapping_add(1);
+        let now = self.now();
+        let even = &pcm[..pcm.len() / 2 * 2];
+        self.t.send_binary(media::encode(MediaKind::AudioIn, now, self.audio_seq, even))
     }
 
     pub fn now(&self) -> f64 {
@@ -325,10 +354,22 @@ impl<T: Transport> Client<T> {
         let text = match self.t.recv(timeout)? {
             // Only when nothing has arrived: a stop already sent comes first.
             None => return self.run_queue().map(|_| None),
-            Some(Incoming::Binary(_)) => return Ok(None), // agent voice: not in this skeleton
+            Some(Incoming::Binary(b)) => {
+                // Ailiv fork: agent voice (kind 3) after the 13-byte header.
+                if b.len() > 13 && b[0] == MediaKind::VoiceOut as u8 {
+                    self.voice_out.push(b[13..].to_vec());
+                }
+                return Ok(None);
+            }
             Some(Incoming::Closed) => return Err("brain closed the session".into()),
             Some(Incoming::Text(t)) => t,
         };
+        if let Ok(v) = serde_json::from_str::<Value>(&text)
+            && let Some(kind) = v.get("type").and_then(Value::as_str)
+            && kind.starts_with("live.")
+        {
+            self.live_events.push((kind.to_string(), v.get("data").cloned().unwrap_or(Value::Null)));
+        }
         let event = BrainEvent::parse(&text)?;
         self.handle(&event)?;
         Ok(Some(event))

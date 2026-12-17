@@ -34,6 +34,10 @@ pub struct Args {
     /// `--autonomo` (Ailiv fork): drive without the SIM prompt, and every
     /// confirmation the brain still sends is approved. The user's choice.
     pub autonomous: bool,
+    /// `--voz` (Ailiv fork): Live mode, talk to the agent; no --text needed.
+    pub voice: bool,
+    /// `--falar` (Ailiv fork): play the agent's spoken replies.
+    pub speak: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -46,6 +50,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         seconds: 30,
         drive_consent: false,
         autonomous: false,
+        voice: false,
+        speak: false,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -58,6 +64,8 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--seconds" => a.seconds = value()?.parse().map_err(|_| "seconds must be a number")?,
             "--fake" => a.fake = true,
             "--autonomo" => a.autonomous = true,
+            "--voz" => a.voice = true,
+            "--falar" => a.speak = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -77,7 +85,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N] [--autonomo]";
+    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N] [--autonomo] [--voz [--falar]]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -257,6 +265,139 @@ pub fn run_with_output(
         output(line);
     }
     outcome
+}
+
+/// Ailiv fork: Live mode. Streams the screen and the microphone to the
+/// brain's realtime voice model and runs the commands it sends, until Esc
+/// twice, the time is up or the brain ends Live. `mic` drains microphone
+/// audio (PCM16 24 kHz mono) since the last call; `speaker` plays the agent
+/// voice when `a.speak`.
+pub fn run_live(
+    client_name: &str,
+    a: &Args,
+    backends: Backends,
+    hooks: RunHooks,
+    mut mic: impl FnMut() -> Vec<u8>,
+    mut speaker: impl FnMut(&[u8]),
+    mut output: impl FnMut(String),
+) -> Result<(), String> {
+    let mut cfg = ClientConfig::new(client_name);
+    cfg.mode = a.mode;
+    cfg.drive_consent = a.mode == Mode::Drive && a.drive_consent;
+    if cfg.drive_consent {
+        cfg.confirm = if a.autonomous {
+            ConfirmPolicy::Approve
+        } else {
+            ConfirmPolicy::Ask
+        };
+    }
+    let t = WsTransport::connect(&a.brain, Duration::from_secs(5))?;
+    let mut c = Client::new(cfg, t, backends);
+    c.set_user_monitor(hooks.user_events);
+    c.start(Duration::from_secs(5))?;
+    c.capture_once()?;
+    c.live_start(a.speak)?;
+    let start = Instant::now();
+    let budget = Duration::from_secs(a.seconds);
+    let mut last_frame = Instant::now();
+    let mut live_on = false;
+    // What the user is saying, in pieces; shown once the agent answers.
+    let mut heard = String::new();
+    let mut voice_bytes = 0usize;
+    let result = loop {
+        if start.elapsed() >= budget {
+            break Ok(());
+        }
+        c.poll_user()?;
+        if c.stopped() {
+            output("parado: Esc duas vezes".into());
+            break Ok(());
+        }
+        c.pump(Duration::from_millis(20))?;
+        for (kind, data) in c.live_events.drain(..) {
+            let text = |k: &str| data.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            match kind.as_str() {
+                "live.state" => {
+                    let on = data.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let error = text("error");
+                    if on && !live_on {
+                        live_on = true;
+                        output(format!("ouvindo ({}). Pode falar. Esc duas vezes para parar.", text("provider")));
+                    } else if !on && live_on || !error.is_empty() {
+                        break_with(&mut output, &error);
+                        live_on = false;
+                        if !error.is_empty() {
+                            return Err(format!("Live parou: {error}"));
+                        }
+                    }
+                }
+                "live.transcript" => {
+                    let fin = data.get("final").and_then(|v| v.as_bool()) == Some(true);
+                    if text("role") == "user" {
+                        heard = text("text").trim().to_string();
+                        if fin && !heard.is_empty() {
+                            output(format!("você: {}", std::mem::take(&mut heard)));
+                        }
+                    } else {
+                        if !heard.is_empty() {
+                            output(format!("você: {}", std::mem::take(&mut heard)));
+                        }
+                        if fin {
+                            output(format!("agente: {}", text("text").trim()));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for said in c.said.drain(..) {
+            output(format!("agente diz: {said}"));
+        }
+        for r in c.results.drain(..) {
+            if !heard.is_empty() {
+                output(format!("você: {}", std::mem::take(&mut heard)));
+            }
+            match (r.ok, &r.error) {
+                (true, _) => output(format!("ação {} ok", r.cmd_id)),
+                (false, e) => output(format!("ação {} recusada: {}", r.cmd_id, e.as_deref().unwrap_or("?"))),
+            }
+        }
+        for line in log_lines("log", c.log.drain(..)) {
+            output(line);
+        }
+        for chunk in c.voice_out.drain(..) {
+            if a.speak {
+                voice_bytes += chunk.len();
+                speaker(&chunk);
+            }
+        }
+        let audio = mic();
+        c.send_audio(&audio)?;
+        if last_frame.elapsed() >= Duration::from_millis(500) {
+            c.capture_once()?;
+            last_frame = Instant::now();
+        }
+    };
+    let _ = c.live_stop();
+    c.release_input();
+    if !heard.is_empty() {
+        output(format!("você: {heard}"));
+    }
+    if a.speak {
+        output(format!("voz do agente tocada: {:.1} s", voice_bytes as f64 / 48_000.0));
+    }
+    for line in log_lines("log", c.log.drain(..)) {
+        output(line);
+    }
+    result
+}
+
+fn break_with(output: &mut impl FnMut(String), error: &str) {
+    if error.is_empty() {
+        output("Live desligado".into());
+    } else {
+        output(format!("Live desligado: {error}"));
+    }
 }
 
 /// Session log lines for the terminal, each with `prefix`. A run whose
