@@ -132,13 +132,20 @@ pub fn user_monitor(mut monitor: ChannelMonitor) -> UserMonitor {
 /// Linux backends (Linux only).
 pub fn main() -> i32 {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let a = match runner::parse_args(&args) {
+    let mut a = match runner::parse_args(&args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
+    if a.mode == Mode::Drive && !a.fake {
+        if !drive_consent_prompt() {
+            eprintln!("modo drive cancelado: nada foi feito");
+            return 2;
+        }
+        a.drive_consent = true;
+    }
     let print = |line: String| println!("{line}");
     let result = if a.fake {
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
@@ -148,6 +155,29 @@ pub fn main() -> i32 {
         run_real(&a, print)
     };
     runner::exit_code(result)
+}
+
+/// Ailiv fork: the drive-mode consent flow. The user must type SIM at the
+/// terminal; anything else (or no terminal) cancels.
+fn drive_consent_prompt() -> bool {
+    use std::io::{BufRead, IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        eprintln!("modo drive pede confirmação num terminal interativo");
+        return false;
+    }
+    eprintln!(
+        "\nATENÇÃO: no modo drive o Freefall move o mouse, clica e digita no seu computador de verdade.\n\
+         - Esc duas vezes (em até 1 s) para tudo na hora.\n\
+         - Mexer no mouse ou no teclado pausa o agente.\n\
+         - Enviar, excluir, pagar ou digitar senha pede sua confirmação aqui.\n"
+    );
+    eprint!("Digite SIM para deixar o Freefall controlar o computador: ");
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        return false;
+    }
+    line.trim() == "SIM"
 }
 
 /// The Linux backends for this session.

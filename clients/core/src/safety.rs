@@ -132,6 +132,20 @@ pub enum ConfirmPolicy {
     #[default]
     Deny,
     Approve,
+    /// Ask the user at the terminal (stdin); anything but s/sim/y/yes denies.
+    Ask,
+}
+
+/// Ask the user at the terminal whether to approve `summary`.
+pub fn ask_terminal(summary: &str) -> bool {
+    use std::io::{BufRead, Write};
+    eprint!("\n>>> O Freefall pede confirmação: {summary}\n>>> Aprovar? [s/N] ");
+    let _ = std::io::stderr().flush();
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        return false;
+    }
+    matches!(line.trim().to_lowercase().as_str(), "s" | "sim" | "y" | "yes")
 }
 
 /// May a command with `cmd_mode` run in a session in `session_mode`?
