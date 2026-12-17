@@ -136,6 +136,66 @@ pub enum ConfirmPolicy {
     Ask,
 }
 
+/// Ailiv fork: low-risk lines the brain asks about only because it cannot
+/// see the focused element (every type and Return on Linux full screen). The
+/// brain words that reason exactly like this, and only when the risk score
+/// stayed under the threshold; send, delete, pay and credentials have their
+/// own reasons and still ask.
+pub const UNKNOWN_FOCUS: &str = "(the focused element is unknown)";
+
+/// Approve `summary`? Unknown focus alone is approved at once (speed); the
+/// rest asks the user in a desktop notification with buttons, which does not
+/// take keyboard focus from the app the agent works in, or at the terminal
+/// when there is no notification server. No answer in 60 s denies.
+pub fn ask_user(summary: &str) -> bool {
+    if summary.trim_end().ends_with(UNKNOWN_FOCUS) {
+        eprintln!(">>> aprovado sozinho (risco baixo, foco desconhecido): {summary}");
+        return true;
+    }
+    match ask_notification(summary) {
+        Some(answer) => {
+            eprintln!(">>> {}: {summary}", if answer { "aprovado" } else { "negado" });
+            answer
+        }
+        None => ask_terminal(summary),
+    }
+}
+
+/// `notify-send` with Aprovar/Negar buttons. None: no notification could be shown.
+fn ask_notification(summary: &str) -> Option<bool> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return None;
+    }
+    let mut child = Command::new("notify-send")
+        .args(["-a", "Freefall", "-u", "critical", "-A", "sim=Aprovar", "-A", "nao=Negar"])
+        .arg("Freefall pede confirmação")
+        .arg(summary)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    eprintln!(">>> confirmação na notificação da tela (60 s): {summary}");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Some(false);
+            }
+        }
+    }
+    let mut out = String::new();
+    use std::io::Read;
+    child.stdout.take()?.read_to_string(&mut out).ok()?;
+    Some(out.trim() == "sim")
+}
+
 /// Ask the user at the terminal whether to approve `summary`.
 pub fn ask_terminal(summary: &str) -> bool {
     use std::io::{BufRead, Write};
@@ -175,6 +235,11 @@ pub fn check_mode(session_mode: Mode, cmd_mode: Option<Mode>, drive_consent: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_focus_alone_is_approved_at_once() {
+        assert!(ask_user("type \"Google Chrome\" (the focused element is unknown)"));
+    }
 
     fn key(escape: bool, t: f64) -> UserEvent {
         UserEvent {

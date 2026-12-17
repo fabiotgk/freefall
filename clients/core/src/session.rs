@@ -357,7 +357,11 @@ impl<T: Transport> Client<T> {
                 let approved = !self.stopped
                     && match self.cfg.confirm {
                         ConfirmPolicy::Approve => true,
-                        ConfirmPolicy::Ask => safety::ask_terminal(&r.summary),
+                        ConfirmPolicy::Ask => {
+                            let ok = safety::ask_user(&r.summary);
+                            self.drop_input_while_asking()?;
+                            ok
+                        }
                         ConfirmPolicy::Deny => false,
                     };
                 self.log.push(format!("confirm {:?}: {}", approved, r.summary));
@@ -545,6 +549,22 @@ impl<T: Transport> Client<T> {
 
     /// Feed everything the user did since the last poll to the session.
     /// Returns the strongest decision (KillAll over Interrupt over Ignore).
+    /// Ailiv fork: the user's clicks and keys while answering a confirmation
+    /// are an answer, not a takeover. Drop them, except Escape (Esc twice
+    /// still stops everything).
+    fn drop_input_while_asking(&mut self) -> Result<(), String> {
+        let events = match self.monitor.as_mut() {
+            Some(m) => m(),
+            None => return Ok(()),
+        };
+        for e in events {
+            if matches!(e.kind, safety::UserEventKind::KeyDown { escape: true }) {
+                self.on_user_event(e)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn poll_user(&mut self) -> Result<Decision, String> {
         let events = match self.monitor.as_mut() {
             Some(m) => m(),
