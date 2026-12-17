@@ -2,13 +2,14 @@
 # Atalho Ailiv para o Freefall no Linux (X11).
 #
 #   ./ailiv.sh "abra o navegador e pesquise o clima em São Paulo"          # controla o PC, sem perguntar
-#   ./ailiv.sh --voz                                                        # fale com ele (Gemini Live); Esc 2x para sair
+#   ./ailiv.sh --voz                                                        # fale com ele (GPT Realtime); Esc 2x para sair
 #   ./ailiv.sh --voz --falar                                                # idem, e ele responde em voz alta
+#   ./ailiv.sh --voz-gemini [--falar]                                       # idem com o Gemini Live
 #   ./ailiv.sh --simular "abra o navegador ..."                             # só mostra o plano, não clica
 #   ./ailiv.sh --parar                                                      # desliga o cérebro
 #
 # Texto: seu plano do ChatGPT via Codex CLI (`codex login`), sem chave de API.
-# Voz: Gemini Live, com a chave em ~/.config/ailiv/gemini.key (fora do Git).
+# Voz: GPT Realtime (~/.config/ailiv/openai.key) ou Gemini Live (~/.config/ailiv/gemini.key), fora do Git.
 # As capturas de tela (e, no modo voz, o microfone) vão para o modelo enquanto roda.
 # Autônomo: não pede SIM nem confirmação. Esc duas vezes para tudo; mexer no mouse/teclado pausa.
 set -euo pipefail
@@ -19,6 +20,7 @@ BRAIN_URL="ws://127.0.0.1:$PORTA/v1/session"
 CLIENTE=clients/target/release/freefall-linux
 LOG=.scratch/brain.log
 CHAVE_GEMINI="$HOME/.config/ailiv/gemini.key"
+CHAVE_OPENAI="$HOME/.config/ailiv/openai.key"
 MODO=drive
 SEGUNDOS=180
 VOZ=()
@@ -30,14 +32,16 @@ case "${1:-}" in
     pkill -f "freefall serve --host 127.0.0.1 --port $PORTA" && echo "cérebro desligado" || echo "cérebro não estava rodando"
     exit 0 ;;
   --simular) MODO=dry-run; shift ;;
-  --voz)
-    VOZ=(--voz); SEGUNDOS=3600; shift
+  --voz|--voz-gemini)
+    VOZ=(--voz); SEGUNDOS=3600
+    [ "$1" = "--voz-gemini" ] && VOZ+=(--voz-modelo gemini-live:gemini-4-live)
+    shift
     [ "${1:-}" = "--falar" ] && { VOZ+=(--falar); shift; } ;;
 esac
 
 PEDIDO="${1:-}"
 if [ -z "$PEDIDO" ] && [ ${#VOZ[@]} -eq 0 ]; then
-  sed -n '4,8p' "$0" | sed 's/^# *//'
+  sed -n '4,9p' "$0" | sed 's/^# *//'
   exit 2
 fi
 
@@ -53,10 +57,14 @@ if ! escutando; then
     GEMINI_API_KEY="$(tr -d '[:space:]' <"$CHAVE_GEMINI")"
     export GEMINI_API_KEY
   fi
+  if [ -r "$CHAVE_OPENAI" ]; then
+    OPENAI_API_KEY="$(tr -d '[:space:]' <"$CHAVE_OPENAI")"
+    export OPENAI_API_KEY
+  fi
   nohup .venv/bin/freefall serve --host 127.0.0.1 --port "$PORTA" \
     --config ailiv/cerebro.toml --provider chatgpt: --decider local --stt-language pt-BR \
     --runs-dir .scratch/runs >"$LOG" 2>&1 &
-  unset GEMINI_API_KEY
+  unset GEMINI_API_KEY OPENAI_API_KEY
   for _ in $(seq 50); do escutando && break; sleep 0.2; done
   escutando || { echo "o cérebro não subiu; veja $LOG"; exit 1; }
 fi

@@ -1339,6 +1339,10 @@ class Session:
         backend = None
         try:
             backend = make_backend(spec, cfg, silence_ms=cfg.live_silence_ms)
+            if hasattr(backend, "speak"):
+                # Ailiv fork: OpenAI Realtime answers in text unless told to
+                # speak before it connects; the client asked for a voice.
+                backend.speak = speak
             grounder = None
             if cfg.grounder:
                 try:

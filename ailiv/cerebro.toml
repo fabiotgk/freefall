@@ -5,3 +5,7 @@ drive_allowed = true
 # confirmations = false: nada pede confirmação (enviar, excluir, pagar...).
 # As regras de bloqueio (deny) do cérebro continuam valendo.
 confirmations = false
+# Modo voz: GPT Realtime por padrão (./ailiv.sh --voz); o Gemini Live fica
+# liberado para o cliente escolher (./ailiv.sh --voz-gemini).
+live_provider = "openai-realtime:gpt-realtime-2.1"
+allowed_providers = ["gemini-live:gemini-4-live"]

@@ -156,8 +156,12 @@ impl<T: Transport> Client<T> {
     }
 
     /// Ailiv fork: start the brain's Live mode (realtime voice model).
-    pub fn live_start(&mut self, speak: bool) -> Result<(), String> {
-        self.send(ev::LIVE_START, &json!({ "speak": speak }))
+    /// `provider`: a live model the brain's config allows; None = its default.
+    pub fn live_start(&mut self, speak: bool, provider: Option<&str>) -> Result<(), String> {
+        match provider {
+            Some(p) => self.send(ev::LIVE_START, &json!({ "speak": speak, "provider": p })),
+            None => self.send(ev::LIVE_START, &json!({ "speak": speak })),
+        }
     }
 
     /// Ailiv fork: end Live mode.

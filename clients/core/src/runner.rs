@@ -38,6 +38,9 @@ pub struct Args {
     pub voice: bool,
     /// `--falar` (Ailiv fork): play the agent's spoken replies.
     pub speak: bool,
+    /// `--voz-modelo SPEC` (Ailiv fork): the live model, e.g.
+    /// gemini-live:gemini-4-live; None = the brain's live_provider.
+    pub live_provider: Option<String>,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -52,6 +55,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         autonomous: false,
         voice: false,
         speak: false,
+        live_provider: None,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -66,6 +70,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--autonomo" => a.autonomous = true,
             "--voz" => a.voice = true,
             "--falar" => a.speak = true,
+            "--voz-modelo" => a.live_provider = Some(value()?),
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -85,7 +90,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N] [--autonomo] [--voz [--falar]]";
+    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N] [--autonomo] [--voz [--falar] [--voz-modelo SPEC]]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -296,7 +301,7 @@ pub fn run_live(
     c.set_user_monitor(hooks.user_events);
     c.start(Duration::from_secs(5))?;
     c.capture_once()?;
-    c.live_start(a.speak)?;
+    c.live_start(a.speak, a.live_provider.as_deref())?;
     let start = Instant::now();
     let budget = Duration::from_secs(a.seconds);
     let mut last_frame = Instant::now();
