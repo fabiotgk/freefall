@@ -8,7 +8,7 @@
 #   ./ailiv.sh --simular "abra o navegador ..."                             # só mostra o plano, não clica
 #   ./ailiv.sh --parar                                                      # desliga o cérebro
 #
-# Texto: seu plano do ChatGPT via Codex CLI (`codex login`), sem chave de API.
+# Texto: plano do ChatGPT via Codex (login em ~/.config/ailiv/codex-freefall, ou `codex login`).
 # Voz: GPT Realtime (~/.config/ailiv/openai.key) ou Gemini Live (~/.config/ailiv/gemini.key), fora do Git.
 # As capturas de tela (e, no modo voz, o microfone) vão para o modelo enquanto roda.
 # Autônomo: não pede SIM nem confirmação. Esc duas vezes para tudo; mexer no mouse/teclado pausa.
@@ -23,13 +23,23 @@ CHAVE_GEMINI="$HOME/.config/ailiv/gemini.key"
 CHAVE_OPENAI="$HOME/.config/ailiv/openai.key"
 MODO=drive
 SEGUNDOS=180
+# Planejador: plano do ChatGPT via Codex. O login fica em ~/.config/ailiv/codex-freefall
+# (conta trazida do DevNX Control, separada do ~/.codex). Pela chave de API:
+# FREEFALL_PROVEDOR=openai:gpt-6.1-terra ./ailiv.sh ...
+PROVEDOR="${FREEFALL_PROVEDOR:-chatgpt:}"
+CODEX_FREEFALL="$HOME/.config/ailiv/codex-freefall"
 VOZ=()
 
 escutando() { (exec 3<>"/dev/tcp/127.0.0.1/$PORTA") 2>/dev/null; }
 
 case "${1:-}" in
   --parar)
-    pkill -f "freefall serve --host 127.0.0.1 --port $PORTA" && echo "cérebro desligado" || echo "cérebro não estava rodando"
+    if pkill -f "freefall serve --host 127.0.0.1 --port $PORTA"; then
+      for _ in $(seq 50); do escutando || break; sleep 0.2; done
+      echo "cérebro desligado"
+    else
+      echo "cérebro não estava rodando"
+    fi
     exit 0 ;;
   --simular) MODO=dry-run; shift ;;
   --voz|--voz-gemini)
@@ -61,8 +71,9 @@ if ! escutando; then
     OPENAI_API_KEY="$(tr -d '[:space:]' <"$CHAVE_OPENAI")"
     export OPENAI_API_KEY
   fi
+  [ -r "$CODEX_FREEFALL/auth.json" ] && export CODEX_HOME="$CODEX_FREEFALL"
   nohup .venv/bin/freefall serve --host 127.0.0.1 --port "$PORTA" \
-    --config ailiv/cerebro.toml --provider chatgpt: --decider local --stt-language pt-BR \
+    --config ailiv/cerebro.toml --provider "$PROVEDOR" --decider local --stt-language pt-BR \
     --runs-dir .scratch/runs >"$LOG" 2>&1 &
   unset GEMINI_API_KEY OPENAI_API_KEY
   for _ in $(seq 50); do escutando && break; sleep 0.2; done
