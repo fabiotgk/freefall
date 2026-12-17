@@ -308,6 +308,7 @@ pub fn run_live(
     let mut live_on = false;
     // What the user is saying, in pieces; shown once the agent answers.
     let mut heard = String::new();
+    let mut last_heard = String::new();
     let mut voice_bytes = 0usize;
     let result = loop {
         if start.elapsed() >= budget {
@@ -340,13 +341,11 @@ pub fn run_live(
                     let fin = data.get("final").and_then(|v| v.as_bool()) == Some(true);
                     if text("role") == "user" {
                         heard = text("text").trim().to_string();
-                        if fin && !heard.is_empty() {
-                            output(format!("você: {}", std::mem::take(&mut heard)));
+                        if fin {
+                            say_heard(&mut output, &mut heard, &mut last_heard);
                         }
                     } else {
-                        if !heard.is_empty() {
-                            output(format!("você: {}", std::mem::take(&mut heard)));
-                        }
+                        say_heard(&mut output, &mut heard, &mut last_heard);
                         if fin {
                             output(format!("agente: {}", text("text").trim()));
                         }
@@ -359,9 +358,7 @@ pub fn run_live(
             output(format!("agente diz: {said}"));
         }
         for r in c.results.drain(..) {
-            if !heard.is_empty() {
-                output(format!("você: {}", std::mem::take(&mut heard)));
-            }
+            say_heard(&mut output, &mut heard, &mut last_heard);
             match (r.ok, &r.error) {
                 (true, _) => output(format!("ação {} ok", r.cmd_id)),
                 (false, e) => output(format!("ação {} recusada: {}", r.cmd_id, e.as_deref().unwrap_or("?"))),
@@ -385,9 +382,7 @@ pub fn run_live(
     };
     let _ = c.live_stop();
     c.release_input();
-    if !heard.is_empty() {
-        output(format!("você: {heard}"));
-    }
+    say_heard(&mut output, &mut heard, &mut last_heard);
     if a.speak {
         output(format!("voz do agente tocada: {:.1} s", voice_bytes as f64 / 48_000.0));
     }
@@ -395,6 +390,16 @@ pub fn run_live(
         output(line);
     }
     result
+}
+
+/// Print what the user said once: the model sends the same words again
+/// (a final after the pieces, or a repeat), and those are dropped.
+fn say_heard(output: &mut impl FnMut(String), heard: &mut String, last: &mut String) {
+    let now = std::mem::take(heard);
+    if !now.is_empty() && now != *last {
+        output(format!("você: {now}"));
+        *last = now;
+    }
 }
 
 fn break_with(output: &mut impl FnMut(String), error: &str) {

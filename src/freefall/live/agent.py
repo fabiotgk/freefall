@@ -72,7 +72,20 @@ def live_prompt(platform: str | None) -> str:
         "  To fill a field:",
         1,
     )
-    return p + "\n\nThe user speaks Brazilian Portuguese: answer and say things in Brazilian Portuguese."
+    return p + LINUX_HYBRID + "\n\nThe user speaks Brazilian Portuguese: answer and say things in Brazilian Portuguese."
+
+
+# Ailiv fork, hybrid voice (decision of 16/12/2026): the live model is the
+# ears and the voice; the planner (the same one as typed requests, with full
+# screenshots) does the work. Slower per step, smarter and cheaper.
+LINUX_HYBRID = """
+
+How you work on this computer (most important rule):
+- You are the voice. A separate planner does the work on the computer, with a sharp view of the screen.
+- For every request that does something on the computer (open an app or a site, search, click, type, fill a form, read or find something on the screen, anything with more than one step), call task(op="delegate", text=...) right away. Write in text the user's full request in their own words, with every detail they gave (names, values, where). Then say in a few words that you are on it.
+- Use act yourself only for one instant step: scroll, a single key press, or "go back". Never click or type with act.
+- While a delegated job runs, do not act; just talk. If the user says stop or cancel, call task(op="stop"). If the user changes the request, stop and delegate the new one.
+- When the note about the delegated job arrives, tell the user the result in one short sentence."""
 
 
 ACT_LINE_LIMIT = 12
