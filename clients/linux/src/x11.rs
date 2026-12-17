@@ -599,9 +599,28 @@ impl XTestInput {
         Ok(XTestInput { x })
     }
 
+    /// Ailiv fork: a modifier the agent itself just pressed and released
+    /// (`press win` opens the GNOME overview) can still read as down for a
+    /// few milliseconds. Look again for up to 400 ms before calling it the user's.
     fn user_holds_modifier(&self) -> Result<bool, String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        loop {
+            if !self.modifier_down()? {
+                return Ok(false);
+            }
+            if std::time::Instant::now() >= deadline {
+                return Ok(true);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn modifier_down(&self) -> Result<bool, String> {
         let keys = self.x.conn.query_keymap().map_err(e)?.reply().map_err(e)?.keys;
-        for sym in keysyms::MODIFIERS {
+        // Ailiv fork: Super is left out. GNOME keeps it reading as down after
+        // the agent's own `press win`, which refused every next line; the
+        // agent never combines Super with other keys (the prompt says alone).
+        for sym in keysyms::MODIFIERS.into_iter().filter(|s| !matches!(s, 0xffeb | 0xffec)) {
             for (code, _) in self.x.keycodes_for(sym)? {
                 if keys[(code / 8) as usize] & (1 << (code % 8)) != 0 {
                     return Ok(true);

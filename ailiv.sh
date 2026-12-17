@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Atalho Ailiv para o Freefall no Linux (X11).
 #
-#   ./ailiv.sh "abra o navegador e pesquise o clima em São Paulo"          # controla o PC (pede SIM)
+#   ./ailiv.sh "abra o navegador e pesquise o clima em São Paulo"          # controla o PC, sem perguntar
 #   ./ailiv.sh --simular "abra o navegador ..."                             # só mostra o plano, não clica
 #   ./ailiv.sh --parar                                                      # desliga o cérebro
 #
 # Modelo: seu plano do ChatGPT via Codex CLI (`codex login`), sem chave de API.
 # As capturas de tela vão para a OpenAI enquanto uma tarefa roda.
-# Esc duas vezes para tudo; mexer no mouse/teclado pausa.
+# Autônomo: não pede SIM nem confirmação. Esc duas vezes para tudo; mexer no mouse/teclado pausa.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -47,4 +47,4 @@ if ! escutando; then
   escutando || { echo "o cérebro não subiu; veja $LOG"; exit 1; }
 fi
 
-exec "$CLIENTE" --brain "$BRAIN_URL" --mode "$MODO" --seconds "$SEGUNDOS" --text "$PEDIDO"
+exec "$CLIENTE" --autonomo --brain "$BRAIN_URL" --mode "$MODO" --seconds "$SEGUNDOS" --text "$PEDIDO"

@@ -594,6 +594,14 @@ impl<T: Transport> Client<T> {
         if self.cfg.mode == Mode::DryRun {
             return Ok(json!({ "via": "dry-run", "planned": ["open"] }));
         }
+        // Ailiv fork: Linux drive opens apps, links and folders itself.
+        #[cfg(target_os = "linux")]
+        if self.cfg.mode == Mode::Drive && self.cfg.platform.as_deref() == Some("linux") {
+            let opened = crate::launch::open(name)?;
+            // Give the new window a moment to map before the next frame.
+            std::thread::sleep(Duration::from_millis(1200));
+            return Ok(json!({ "via": "linux-launcher", "opened_app": opened }));
+        }
         Err("bad_command: this client cannot open apps or folders yet".into())
     }
 

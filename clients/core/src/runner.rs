@@ -31,6 +31,9 @@ pub struct Args {
     /// Drive mode only: the user said yes to the terminal consent prompt
     /// (Ailiv fork). Never set by a flag, so a script cannot skip the prompt.
     pub drive_consent: bool,
+    /// `--autonomo` (Ailiv fork): drive without the SIM prompt, and every
+    /// confirmation the brain still sends is approved. The user's choice.
+    pub autonomous: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -42,6 +45,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         fake: false,
         seconds: 30,
         drive_consent: false,
+        autonomous: false,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -53,6 +57,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--private" => a.private = Some(value()?),
             "--seconds" => a.seconds = value()?.parse().map_err(|_| "seconds must be a number")?,
             "--fake" => a.fake = true,
+            "--autonomo" => a.autonomous = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -72,7 +77,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
 }
 
 pub const USAGE: &str =
-    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N]";
+    "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide|drive] [--private NAME] [--seconds N] [--autonomo]";
 
 /// The fake app instance `--private` binds to in fake runs.
 pub const FAKE_TARGET: TargetBinding = TargetBinding {
@@ -173,7 +178,11 @@ pub fn run_with_output(
     if cfg.drive_consent {
         // Sends, deletes, payments and passwords: ask in the terminal instead
         // of denying, since the user is sitting at this terminal.
-        cfg.confirm = ConfirmPolicy::Ask;
+        cfg.confirm = if a.autonomous {
+            ConfirmPolicy::Approve
+        } else {
+            ConfirmPolicy::Ask
+        };
     }
     if let Some(name) = &a.private {
         // Select once. Capture still checks the bound instance on every frame.

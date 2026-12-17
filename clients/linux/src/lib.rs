@@ -140,7 +140,9 @@ pub fn main() -> i32 {
         }
     };
     if a.mode == Mode::Drive && !a.fake {
-        if !drive_consent_prompt() {
+        if a.autonomous {
+            eprintln!("modo autônomo: o Freefall vai agir sem perguntar. Esc duas vezes para tudo.");
+        } else if !drive_consent_prompt() {
             eprintln!("modo drive cancelado: nada foi feito");
             return 2;
         }

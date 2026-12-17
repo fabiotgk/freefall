@@ -1,4 +1,7 @@
 # Configuração do cérebro usada pelo ailiv.sh (passada com --config).
-# drive_allowed: o cliente freefall-linux pode pedir o modo drive (mouse e
-# teclado reais). O próprio cliente ainda exige que o usuário digite SIM.
+# Decisão do Fabio (16/12/2026): agente autônomo, sem perguntar nada.
+# drive_allowed: o cliente freefall-linux pode usar mouse e teclado reais.
 drive_allowed = true
+# confirmations = false: nada pede confirmação (enviar, excluir, pagar...).
+# As regras de bloqueio (deny) do cérebro continuam valendo.
+confirmations = false

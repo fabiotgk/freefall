@@ -8,6 +8,8 @@
 
 pub mod backend;
 pub mod fakes;
+#[cfg(target_os = "linux")]
+pub mod launch;
 pub mod lines;
 pub mod media;
 pub mod plan;
